@@ -1,0 +1,199 @@
+
+name: Microservices CI-CD Pipeline
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'login-service/**'
+      - 'product-service/**'
+      - 'payment-service/**'
+      - 'order-service/**'
+      - '.github/workflows/microservices-cicd.yml'
+
+permissions:
+  contents: read
+
+jobs:
+
+  # JOB 1: Detect changed microservices
+  changes:
+    name: Detect Changes
+    runs-on: ubuntu-latest
+
+    outputs:
+      login: ${{ steps.filter.outputs.login }}
+      product: ${{ steps.filter.outputs.product }}
+      payment: ${{ steps.filter.outputs.payment }}
+      order: ${{ steps.filter.outputs.order }}
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Detect Changed Services
+        id: filter
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            login:
+              - 'login-service/**'
+            product:
+              - 'product-service/**'
+            payment:
+              - 'payment-service/**'
+            order:
+              - 'order-service/**'
+
+  # JOB 2: Build and deploy Login Service
+  login:
+    needs: changes
+    if: needs.changes.outputs.login == 'true'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Login to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Build and Push Login Image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./login-service
+          push: true
+          tags: |
+            ${{ secrets.DOCKERHUB_USERNAME }}/login-service:${{ github.sha }}
+            ${{ secrets.DOCKERHUB_USERNAME }}/login-service:latest
+
+      - name: Deploy Login Service
+        uses: appleboy/ssh-action@v1.2.2
+        with:
+          host: ${{ secrets.SERVER_HOST }}
+          username: ${{ secrets.SERVER_USER }}
+          key: ${{ secrets.SERVER_SSH_KEY }}
+          script: |
+            set -e
+            docker network inspect microservices-network >/dev/null 2>&1 || docker network create microservices-network
+            docker pull ${{ secrets.DOCKERHUB_USERNAME }}/login-service:${{ github.sha }}
+            docker rm -f login-container || true
+            docker run -d --restart unless-stopped --name login-container --network microservices-network -p 5001:5001 ${{ secrets.DOCKERHUB_USERNAME }}/login-service:${{ github.sha }}
+
+  # JOB 3: Build and deploy Product Service
+  product:
+    needs: changes
+    if: needs.changes.outputs.product == 'true'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Login to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Build and Push Product Image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./product-service
+          push: true
+          tags: |
+            ${{ secrets.DOCKERHUB_USERNAME }}/product-service:${{ github.sha }}
+            ${{ secrets.DOCKERHUB_USERNAME }}/product-service:latest
+
+      - name: Deploy Product Service
+        uses: appleboy/ssh-action@v1.2.2
+        with:
+          host: ${{ secrets.SERVER_HOST }}
+          username: ${{ secrets.SERVER_USER }}
+          key: ${{ secrets.SERVER_SSH_KEY }}
+          script: |
+            set -e
+            docker network inspect microservices-network >/dev/null 2>&1 || docker network create microservices-network
+            docker pull ${{ secrets.DOCKERHUB_USERNAME }}/product-service:${{ github.sha }}
+            docker rm -f product-container || true
+            docker run -d --restart unless-stopped --name product-container --network microservices-network -p 5002:5002 ${{ secrets.DOCKERHUB_USERNAME }}/product-service:${{ github.sha }}
+
+  # JOB 4: Build and deploy Payment Service
+  payment:
+    needs: changes
+    if: needs.changes.outputs.payment == 'true'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Login to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Build and Push Payment Image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./payment-service
+          push: true
+          tags: |
+            ${{ secrets.DOCKERHUB_USERNAME }}/payment-service:${{ github.sha }}
+            ${{ secrets.DOCKERHUB_USERNAME }}/payment-service:latest
+
+      - name: Deploy Payment Service
+        uses: appleboy/ssh-action@v1.2.2
+        with:
+          host: ${{ secrets.SERVER_HOST }}
+          username: ${{ secrets.SERVER_USER }}
+          key: ${{ secrets.SERVER_SSH_KEY }}
+          script: |
+            set -e
+            docker network inspect microservices-network >/dev/null 2>&1 || docker network create microservices-network
+            docker pull ${{ secrets.DOCKERHUB_USERNAME }}/payment-service:${{ github.sha }}
+            docker rm -f payment-container || true
+            docker run -d --restart unless-stopped --name payment-container --network microservices-network -p 5003:5003 ${{ secrets.DOCKERHUB_USERNAME }}/payment-service:${{ github.sha }}
+
+  # JOB 5: Build and deploy Order Service
+  order:
+    needs: changes
+    if: needs.changes.outputs.order == 'true'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Login to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Build and Push Order Image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./order-service
+          push: true
+          tags: |
+            ${{ secrets.DOCKERHUB_USERNAME }}/order-service:${{ github.sha }}
+            ${{ secrets.DOCKERHUB_USERNAME }}/order-service:latest
+
+      - name: Deploy Order Service
+        uses: appleboy/ssh-action@v1.2.2
+        with:
+          host: ${{ secrets.SERVER_HOST }}
+          username: ${{ secrets.SERVER_USER }}
+          key: ${{ secrets.SERVER_SSH_KEY }}
+          script: |
+            set -e
+            docker network inspect microservices-network >/dev/null 2>&1 || docker network create microservices-network
+            docker pull ${{ secrets.DOCKERHUB_USERNAME }}/order-service:${{ github.sha }}
+            docker rm -f order-container || true
+            docker run -d --restart unless-stopped --name order-container --network microservices-network -p 5004:5004 ${{ secrets.DOCKERHUB_USERNAME }}/order-service:${{ github.sha }}
